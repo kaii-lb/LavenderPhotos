@@ -356,9 +356,7 @@ fun ImageEditor(
                 },
                 saveImage = {
                     directoryPermissionManager.start(
-                        directories = setOf(
-                            file.parentPath
-                        )
+                        directories = setOfNotNull(file.parentPath.takeIf { it.isNotBlank() })
                     )
                 },
                 navigateBack = {

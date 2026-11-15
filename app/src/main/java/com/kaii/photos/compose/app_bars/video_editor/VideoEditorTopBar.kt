@@ -225,9 +225,7 @@ fun VideoEditorTopBar(
                             lastSavedModCount.intValue = modifications.size
 
                             directoryPermissionManager.start(
-                                directories = setOf(
-                                    file.parentPath
-                                )
+                                directories = setOfNotNull(file.parentPath.takeIf { it.isNotBlank() })
                             )
                         }
                     ) {
