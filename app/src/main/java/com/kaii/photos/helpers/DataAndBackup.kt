@@ -14,10 +14,10 @@ import kotlinx.datetime.format.char
 import kotlinx.datetime.toLocalDateTime
 import java.io.File
 import java.nio.file.Files
-import kotlin.io.path.Path
 import java.util.zip.Deflater
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlin.io.path.Path
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
 
@@ -302,7 +302,7 @@ class DataAndBackupHelper(
 
 private fun File.listMediaFiles() = listFiles { dir, name ->
     val file = File(dir, name)
-    val mimeType = Files.probeContentType(file.toPath())
+    val mimeType = file.secureMimeType()
 
-    mimeType.startsWith("image") || mimeType.startsWith("video")
+    mimeType?.startsWith("image") == true || mimeType?.startsWith("video") == true
 }

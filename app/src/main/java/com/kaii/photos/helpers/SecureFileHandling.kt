@@ -1,7 +1,9 @@
 package com.kaii.photos.helpers
 
 import android.content.Context
+import android.webkit.MimeTypeMap
 import java.io.File
+import java.nio.file.Files
 
 fun File.secureThumbnailImage(context: Context) = File(context.appSecureThumbnailCacheDir, "$nameWithoutExtension.png")
 fun File.secureVideoThumbnailImage(context: Context) = File(context.appSecureFolderVideoThumbnailDir, "$nameWithoutExtension.png")
@@ -28,4 +30,24 @@ fun uniqueSecureDestination(context: Context, originalName: String): File {
         if (!next.exists()) return next
         i++
     }
+}
+
+/** Returns the mimetype for a secure folder file */
+fun File.secureMimeType(): String? {
+    var mimeType = try {
+        Files.probeContentType(toPath())
+    } catch (_: Throwable) {
+        null
+    }
+
+    if (mimeType == null) mimeType = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension.lowercase())
+
+    if (mimeType == null) mimeType = when (extension.lowercase()) {
+        "avif" -> "image/avif"
+        "jxl" -> "image/jxl"
+        "heic", "heif" -> "image/heic"
+        else -> null
+    }
+
+    return mimeType
 }

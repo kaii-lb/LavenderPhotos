@@ -31,4 +31,8 @@ interface SecuredMediaItemEntityDao {
 
     @Query(value = "DELETE FROM secureditementity WHERE secured_path = :securedPath")
     suspend fun deleteEntityBySecuredPath(securedPath: String)
+
+    /** removes stale rows for [securedPath] keeping only the one whose primary key is [keepOriginalPath] */
+    @Query(value = "DELETE FROM secureditementity WHERE secured_path = :securedPath AND originalPath != :keepOriginalPath")
+    suspend fun deleteOtherEntitiesForSecuredPath(securedPath: String, keepOriginalPath: String)
 }

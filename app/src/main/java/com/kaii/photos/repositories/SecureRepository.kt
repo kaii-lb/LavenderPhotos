@@ -31,6 +31,7 @@ import com.kaii.photos.helpers.paging.PhotoLibraryUIModel
 import com.kaii.photos.helpers.paging.SecuredListPagingSource
 import com.kaii.photos.helpers.paging.mapToSecuredMedia
 import com.kaii.photos.helpers.paging.mapToSeparatedMedia
+import com.kaii.photos.helpers.secureMimeType
 import com.kaii.photos.helpers.secureThumbnailImage
 import com.kaii.photos.helpers.secureVideoThumbnailImage
 import com.kaii.photos.mediastore.LAVENDER_FILE_PROVIDER_AUTHORITY
@@ -39,6 +40,7 @@ import com.kaii.photos.mediastore.getThumbnailIv
 import com.kaii.photos.mediastore.toSelectedItem
 import com.kaii.photos.presentation.ui.LocalizedDateFormatter
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -50,14 +52,14 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
 import java.util.TimeZone
 import javax.inject.Inject
-import kotlin.io.path.Path
 import kotlin.math.roundToLong
 
 class SecureRepository(
@@ -93,6 +95,7 @@ class SecureRepository(
 
     companion object {
         private val TAG = SecureRepository::class.qualifiedName
+        private const val PUBLISH_BATCH_SIZE = 25
 
         suspend fun addEncryptedThumbnail(
             context: Context,
@@ -151,6 +154,7 @@ class SecureRepository(
     private val timeZone = TimeZone.getDefault()
 
     private val thumbnailDispatcher = Dispatchers.IO.limitedParallelism(2)
+    private val loadMutex = Mutex()
     private val _fileList = MutableStateFlow(secureFolder.listFiles())
 
     private val _isLoading = MutableStateFlow(false)
@@ -163,7 +167,7 @@ class SecureRepository(
         object : FileObserver(File(appContext.appSecureFolderDir), CREATE or DELETE or MODIFY or MOVED_TO or MOVED_FROM) {
             init {
                 _fileList.value = secureFolder.listFiles()
-                _hasItems.value = _fileList.value!!.isNotEmpty()
+                _hasItems.value = _fileList.value?.isNotEmpty() == true
             }
 
             override fun onEvent(event: Int, path: String?) {
@@ -194,8 +198,15 @@ class SecureRepository(
             _fileList.collect {
                 Log.d(TAG, "REQUESTING LOAD")
                 _isLoading.value = true
-                load(appContext)
-                _isLoading.value = false
+                try {
+                    load(appContext)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    Log.e(TAG, "load failed: ${e.message}", e)
+                } finally {
+                    _isLoading.value = false
+                }
             }
         }
 
@@ -253,109 +264,125 @@ class SecureRepository(
             media.item.id to media.item.toSelectedItem()
         }.toMap()
 
-    private suspend fun load(context: Context) = withContext(Dispatchers.IO) {
+    private suspend fun load(context: Context) = loadMutex.withLock { loadLocked(context) }
+
+    private suspend fun loadLocked(context: Context) = withContext(Dispatchers.IO) {
         val snapshot = _fileList.value?.sortedBy { it.lastModified() } ?: return@withContext
 
         val mediaStoreData = items.value.toMutableList()
+        val presentPaths = snapshot.mapTo(HashSet()) { it.absolutePath }
 
-        snapshot.forEach { file ->
-            // self-healing skip: only keep an already-processed item if its cached thumbnail iv still
-            // matches the db. if not (it was the zero not-ready sentinel, or the thumbnail was rebuilt
-            // after a cacheDir eviction with a fresh iv) drop it and rebuild below. previously this
-            // unconditionally skipped, freezing a broken thumbnail until app restart
-            val existingIndex = mediaStoreData.indexOfFirst { it.item.absolutePath == file.absolutePath }
-            if (existingIndex != -1) {
-                val dbThumbnailIv = secureDao.getIvFromSecuredPath(file.secureThumbnailImage(context).absolutePath)
-                val cachedThumbnailIv = mediaStoreData[existingIndex].bytes
-                    ?.takeIf { it.size >= 32 }
-                    ?.getThumbnailIv()
-                val cachedIsNotReady = cachedThumbnailIv != null && cachedThumbnailIv.all { it.toInt() == 0 }
-                val healthy =
-                    if (dbThumbnailIv == null) {
-                        // no thumbnail yet: keep the not-ready row as-is so we don't re-probe the item on
-                        // every FileObserver event during a batch. verifyThumbnails will generate it and
-                        // reload, after which dbThumbnailIv is non-null and the else branch rebuilds it
-                        cachedIsNotReady
-                    } else {
-                        cachedThumbnailIv != null && dbThumbnailIv.contentEquals(cachedThumbnailIv)
-                    }
-
-                if (healthy) return@forEach
-                mediaStoreData.removeAt(existingIndex)
-            }
-
-            val mimeType = Files.probeContentType(Path(file.absolutePath))
-
-            val type =
-                if (mimeType.lowercase().contains("image")) MediaType.Image
-                else if (mimeType.lowercase().contains("video")) MediaType.Video
-                else return@forEach
-
-            val decryptedBytes = run {
-                val iv = secureDao.getIvFromSecuredPath(file.absolutePath)
-                val thumbnailIv = secureDao.getIvFromSecuredPath(file.secureThumbnailImage(context).absolutePath)
-
-                // pad corrupted/short ivs to 16 zero bytes so the [fileIv(16)][thumbnailIv(16)][path]
-                // layout holds and getThumbnailIv() doesn't read into the path bytes; recover first
-                val fileIv =
-                    if (iv != null && iv.size == 16) {
-                        // a 16-byte iv can still be wrong (decrypts to garbage); re-check it against the
-                        // format magic and re-recover if bad rather than trusting size==16 forever
-                        if (SecureIvRecovery.ivProducesValidHeader(file, iv, mimeType)) iv
-                        else SecureIvRecovery.recoverAndPersist(context, file, mimeType, secureDao) ?: iv
-                    } else if (iv != null) SecureIvRecovery.recoverAndPersist(context, file, mimeType, secureDao) ?: ByteArray(16)
-                    else ByteArray(16)
-                fileIv + (thumbnailIv ?: ByteArray(16))
-            }
-
-            val originalPath =
-                secureDao.getOriginalPathFromSecuredPath(file.absolutePath) ?: context.appRestoredFilesDir
-
-            val duration = if (type == MediaType.Video) {
-                secureDao.getDuration(file.absolutePath)
-            } else null
-
-            Log.d(TAG, "DURATION $duration")
-
-            val item = MediaStoreData(
-                type = type,
-                id = file.hashCode() * file.length() * file.lastModified(),
-                uri = FileProvider.getUriForFile(
-                    context,
-                    LAVENDER_FILE_PROVIDER_AUTHORITY,
-                    file
-                ).toString(),
-                mimeType = mimeType,
-                dateModified = file.lastModified() / 1000,
-                dateTaken = file.lastModified() / 1000,
-                displayName = file.name,
-                absolutePath = file.absolutePath,
-                parentPath = originalPath,
-                size = 0L,
-                immichUrl = null,
-                hash = null,
-                favourited = false,
-                duration = duration
-            )
-
-            val securedItem = PhotoLibraryUIModel.SecuredMedia(
-                item = item,
-                auth = params.value.info.auth,
-                endpoint = params.value.info.endpoint,
-                bytes = decryptedBytes.plus(originalPath.encodeToByteArray())
-            )
-
-            mediaStoreData.add(securedItem)
+        fun publish() {
+            items.value =
+                mediaStoreData
+                    .filter { media -> media.item.absolutePath in presentPaths }
+                    .sortedByDescending { it.item.dateModified }
         }
 
-        val presentPaths = snapshot.map { it.absolutePath }
-        items.value =
-            mediaStoreData
-                .filter { media ->
-                    media.item.absolutePath in presentPaths
-                }.sortedByDescending {
-                    it.item.dateModified
+        var processed = 0
+        snapshot.forEach { file ->
+            // publish in batches so the grid fills in while slow per-file work (iv recovery) continues,
+            // instead of staying empty until the whole folder is done
+            if (processed > 0 && processed % PUBLISH_BATCH_SIZE == 0) publish()
+            processed++
+
+            try {
+                // self-healing skip: only keep an already-processed item if its cached thumbnail iv still
+                // matches the db. if not (it was the zero not-ready sentinel, or the thumbnail was rebuilt
+                // after a cacheDir eviction with a fresh iv) drop it and rebuild below. previously this
+                // unconditionally skipped, freezing a broken thumbnail until app restart
+                val existingIndex = mediaStoreData.indexOfFirst { it.item.absolutePath == file.absolutePath }
+                if (existingIndex != -1) {
+                    val dbThumbnailIv = secureDao.getIvFromSecuredPath(file.secureThumbnailImage(context).absolutePath)
+                    val cachedThumbnailIv = mediaStoreData[existingIndex].bytes
+                        ?.takeIf { it.size >= 32 }
+                        ?.getThumbnailIv()
+                    val cachedIsNotReady = cachedThumbnailIv != null && cachedThumbnailIv.all { it.toInt() == 0 }
+                    val healthy =
+                        if (dbThumbnailIv == null) {
+                            // no thumbnail yet: keep the not-ready row as-is so we don't re-probe the item on
+                            // every FileObserver event during a batch. verifyThumbnails will generate it and
+                            // reload, after which dbThumbnailIv is non-null and the else branch rebuilds it
+                            cachedIsNotReady
+                        } else {
+                            cachedThumbnailIv != null && dbThumbnailIv.contentEquals(cachedThumbnailIv)
+                        }
+
+                    if (healthy) return@forEach
+                    mediaStoreData.removeAt(existingIndex)
                 }
+
+                val mimeType = file.secureMimeType() ?: return@forEach
+
+                val type =
+                    if (mimeType.lowercase().contains("image")) MediaType.Image
+                    else if (mimeType.lowercase().contains("video")) MediaType.Video
+                    else return@forEach
+
+                val decryptedBytes = run {
+                    val iv = secureDao.getIvFromSecuredPath(file.absolutePath)
+                    val thumbnailIv = secureDao.getIvFromSecuredPath(file.secureThumbnailImage(context).absolutePath)
+
+                    // pad corrupted/short ivs to 16 zero bytes so the [fileIv(16)][thumbnailIv(16)][path]
+                    // layout holds and getThumbnailIv() doesn't read into the path bytes; recover first
+                    val fileIv =
+                        if (iv != null && iv.size == 16) {
+                            // a 16-byte iv can still be wrong (decrypts to garbage); re-check it against the
+                            // format magic and re-recover if bad rather than trusting size==16 forever
+                            if (SecureIvRecovery.ivProducesValidHeader(file, iv, mimeType)) iv
+                            else SecureIvRecovery.recoverAndPersist(context, file, mimeType, secureDao) ?: iv
+                        } else if (iv != null) SecureIvRecovery.recoverAndPersist(context, file, mimeType, secureDao) ?: ByteArray(16)
+                        else ByteArray(16)
+                    fileIv + (thumbnailIv ?: ByteArray(16))
+                }
+
+                val originalPath =
+                    secureDao.getOriginalPathFromSecuredPath(file.absolutePath) ?: context.appRestoredFilesDir
+
+                val duration = if (type == MediaType.Video) {
+                    secureDao.getDuration(file.absolutePath)
+                } else null
+
+                Log.d(TAG, "DURATION $duration")
+
+                val item = MediaStoreData(
+                    type = type,
+                    id = file.hashCode() * file.length() * file.lastModified(),
+                    uri = FileProvider.getUriForFile(
+                        context,
+                        LAVENDER_FILE_PROVIDER_AUTHORITY,
+                        file
+                    ).toString(),
+                    mimeType = mimeType,
+                    dateModified = file.lastModified() / 1000,
+                    dateTaken = file.lastModified() / 1000,
+                    displayName = file.name,
+                    absolutePath = file.absolutePath,
+                    parentPath = originalPath,
+                    size = 0L,
+                    immichUrl = null,
+                    hash = null,
+                    favourited = false,
+                    duration = duration
+                )
+
+                val securedItem = PhotoLibraryUIModel.SecuredMedia(
+                    item = item,
+                    auth = params.value.info.auth,
+                    endpoint = params.value.info.endpoint,
+                    bytes = decryptedBytes.plus(originalPath.encodeToByteArray())
+                )
+
+                mediaStoreData.add(securedItem)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // one unreadable/odd file must not take the rest of the folder down with it
+                Log.e(TAG, "Skipping ${file.name}, failed to load: ${e.message}", e)
+            }
+        }
+
+        publish()
     }
 
     private suspend fun verifyThumbnails(context: Context) = withContext(thumbnailDispatcher) {
@@ -365,7 +392,7 @@ class SecureRepository(
 
         snapshot.forEach { file ->
             val thumbnail = file.secureThumbnailImage(context)
-            val mimeType = Files.probeContentType(Path(file.absolutePath))
+            val mimeType = file.secureMimeType() ?: return@forEach
             val type =
                 if (mimeType.lowercase().contains("image")) MediaType.Image
                 else if (mimeType.lowercase().contains("video")) MediaType.Video
@@ -406,7 +433,7 @@ class SecureRepository(
 
         // recover a corrupted iv (ByteArray(0) from a failed-secure catch block) before decoding
         if (iv.size != 16) {
-            val mimeType = Files.probeContentType(Path(file.absolutePath))
+            val mimeType = file.secureMimeType()
             iv = SecureIvRecovery.recoverAndPersist(context, file, mimeType, secureDao) ?: run {
                 Log.e(TAG, "Cannot generate thumbnail for ${file.name}: iv unrecoverable")
                 return@withContext
@@ -446,7 +473,7 @@ class SecureRepository(
         var iv = secureDao.getIvFromSecuredPath(file.absolutePath) ?: return@withContext
 
         if (iv.size != 16) {
-            val mimeType = Files.probeContentType(Path(file.absolutePath))
+            val mimeType = file.secureMimeType()
             iv = SecureIvRecovery.recoverAndPersist(context, file, mimeType, secureDao) ?: run {
                 Log.e(TAG, "Cannot generate video thumbnail for ${file.name}: iv unrecoverable")
                 return@withContext

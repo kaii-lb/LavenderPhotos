@@ -22,6 +22,7 @@ import com.kaii.photos.helpers.appRestoredFilesDir
 import com.kaii.photos.helpers.appSecureFolderDir
 import com.kaii.photos.helpers.copyImageListToPath
 import com.kaii.photos.helpers.filename
+import com.kaii.photos.helpers.secureMimeType
 import com.kaii.photos.mediastore.MediaType
 import com.kaii.photos.mediastore.getMediaStoreDataFromUri
 import com.kaii.photos.mediastore.getUriFromAbsolutePath
@@ -31,8 +32,6 @@ import io.github.kaii_lb.lavender.snackbars.LavenderSnackbarEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.nio.file.Files
-import kotlin.io.path.Path
 import kotlin.uuid.ExperimentalUuidApi
 import kotlin.uuid.Uuid
 
@@ -103,6 +102,12 @@ class SecureFolderMigrationManager(
                 val destination = File(context.appSecureFolderDir, it.name)
                 if (!destination.exists()) {
                     it.copyTo(destination)
+                }
+
+                // interrupted migrations cause the file to appear in both places
+                // which means old-dir was non-empty forever, retriggering the migration popup
+                // on each app launch
+                if (destination.exists() && destination.length() == it.length()) {
                     it.delete()
                 }
             }
@@ -142,8 +147,8 @@ class SecureFolderMigrationManager(
             val uri = context.contentResolver.getUriFromAbsolutePath(
                 absolutePath = destination.absolutePath,
                 type =
-                    if (Files.probeContentType(Path(destination.absolutePath)).startsWith("image")) MediaType.Image
-                    else MediaType.Video
+                    if (destination.secureMimeType()?.startsWith("video") == true) MediaType.Video
+                    else MediaType.Image
             )
 
             Log.d(TAG, "Uri for file ${file.name} is $uri")

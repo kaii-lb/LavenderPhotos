@@ -11,6 +11,7 @@ import com.kaii.photos.helpers.SecureIvRecovery
 import com.kaii.photos.helpers.appRestoredFilesDir
 import com.kaii.photos.helpers.appSecureFolderDir
 import com.kaii.photos.helpers.paging.PhotoLibraryUIModel
+import com.kaii.photos.helpers.secureMimeType
 import com.kaii.photos.helpers.secureThumbnailImage
 import com.kaii.photos.mediastore.LAVENDER_FILE_PROVIDER_AUTHORITY
 import com.kaii.photos.mediastore.MediaType
@@ -18,8 +19,6 @@ import io.github.kaii_lb.lavender.immichintegration.Auth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.nio.file.Files
-import kotlin.io.path.Path
 
 suspend fun List<FileOperationItemMetadata>.toSecureMedia(
     context: Context
@@ -34,7 +33,7 @@ suspend fun List<FileOperationItemMetadata>.toSecureMedia(
     }
 
     val list = secureFolderFiles?.mapNotNull { file ->
-        val mimeType = Files.probeContentType(Path(file.absolutePath))
+        val mimeType = file.secureMimeType() ?: return@mapNotNull null
 
         val type =
             if (mimeType.lowercase().contains("image")) MediaType.Image

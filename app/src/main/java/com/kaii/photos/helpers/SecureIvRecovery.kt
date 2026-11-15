@@ -7,8 +7,6 @@ import android.util.Log
 import com.kaii.photos.database.daos.SecuredMediaItemEntityDao
 import com.kaii.photos.database.entities.SecuredItemEntity
 import com.kaii.photos.helpers.SecureIvRecovery.constantsFor
-import com.kaii.photos.helpers.SecureIvRecovery.ivProducesValidHeader
-import com.kaii.photos.helpers.SecureIvRecovery.recover
 import java.io.File
 import java.io.RandomAccessFile
 import java.util.concurrent.ConcurrentHashMap
@@ -43,6 +41,9 @@ object SecureIvRecovery {
      */
     private val verifiedIvs = ConcurrentHashMap.newKeySet<String>()
 
+    /** ivs recovered and written to the db this session, so a file is never recovered (~1s each) twice per run. */
+    private val recoveredIvs = ConcurrentHashMap<String, ByteArray>()
+
     /** [recover] then persist the result so future operations skip recovery. Off-main-thread only. */
     suspend fun recoverAndPersist(
         context: Context,
@@ -50,16 +51,31 @@ object SecureIvRecovery {
         mimeType: String?,
         dao: SecuredMediaItemEntityDao
     ): ByteArray? {
+        recoveredIvs[securedFile.absolutePath]?.let { return it }
+
         val iv = recover(context, securedFile, mimeType, dao) ?: return null
+
+        val originalPath = dao.getOriginalPathFromSecuredPath(securedFile.absolutePath)
+            ?: securedFile.absolutePath
+        val duration = dao.getDuration(securedFile.absolutePath) // REPLACE would otherwise reset it to null
+
         dao.insertEntity(
             SecuredItemEntity(
-                originalPath = dao.getOriginalPathFromSecuredPath(securedFile.absolutePath)
-                    ?: securedFile.absolutePath,
+                originalPath = originalPath,
                 securedPath = securedFile.absolutePath,
                 iv = iv,
-                dateTaken = securedFile.lastModified() / 1000
+                dateTaken = securedFile.lastModified() / 1000,
+                duration = duration
             )
         )
+        // the primary key is originalPath, so a second row for the same secured file (e.g. an old empty-iv
+        // row) survives the REPLACE above and can shadow the recovered one in getIvFromSecuredPath()
+        dao.deleteOtherEntitiesForSecuredPath(
+            securedPath = securedFile.absolutePath,
+            keepOriginalPath = originalPath
+        )
+
+        recoveredIvs[securedFile.absolutePath] = iv
         return iv
     }
 
