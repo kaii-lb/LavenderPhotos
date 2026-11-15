@@ -1,12 +1,14 @@
 package com.kaii.photos.compose.immich.dashboard
 
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,11 +37,11 @@ import androidx.compose.ui.text.fromHtml
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnitType
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
-import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.kaii.photos.LocalNavController
 import com.kaii.photos.R
 import com.kaii.photos.compose.dialogs.user_action.AnnotatedExplanationDialog
@@ -55,10 +57,10 @@ import com.kaii.photos.models.ImmichInfoViewModel
 import com.kaii.photos.models.OperationStatus
 import io.github.kaii_lb.lavender.snackbars.LavenderSnackbarController
 import io.github.kaii_lb.lavender.snackbars.LavenderSnackbarEvent
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalGlideComposeApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ImmichDashboardPage(
     viewModel: ImmichInfoViewModel
@@ -131,8 +133,32 @@ fun ImmichDashboardPage(
             }
 
             item {
+                val context = LocalContext.current
                 val resources = LocalResources.current
                 val coroutineScope = rememberCoroutineScope()
+
+                var pendingLocalNetwork by remember { mutableStateOf<CompletableDeferred<Boolean>?>(null) }
+                val localNetworkLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.RequestPermission()
+                ) { granted ->
+                    pendingLocalNetwork?.complete(granted)
+                    pendingLocalNetwork = null
+                }
+
+                suspend fun requestLocalNetworkAccess(): Boolean {
+                    if (Build.VERSION.SDK_INT < 37) return false
+
+                    val permission = "android.permission.ACCESS_LOCAL_NETWORK"
+                    if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
+                        return false
+                    }
+
+                    val deferred = CompletableDeferred<Boolean>()
+                    pendingLocalNetwork = deferred
+                    localNetworkLauncher.launch(permission)
+
+                    return deferred.await()
+                }
 
                 // TODO: move this to receive an event from the viewmodel instead of using
                 // TODO: a suspend function (setServerAddress)
@@ -143,7 +169,10 @@ fun ImmichDashboardPage(
                     setServerAddress = { address ->
                         val address = address.cleanUrl()
                         val validated = viewModel.validateServerAddress(address)
-                        val pinged = viewModel.ping(address)
+
+                        // android 17 requires a permission to access LAN
+                        val pinged = viewModel.ping(address) ||
+                                (requestLocalNetworkAccess() && viewModel.ping(address))
 
                         if (validated && pinged) {
                             viewModel.setInfo(
