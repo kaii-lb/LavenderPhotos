@@ -1,5 +1,6 @@
 package com.kaii.photos.database.sync
 
+import android.util.Log
 import com.kaii.photos.database.daos.SyncTaskDao
 import com.kaii.photos.database.entities.SyncOperation
 import com.kaii.photos.database.entities.SyncTask
@@ -17,6 +18,7 @@ import io.github.kaii_lb.lavender.immichintegration.clients.AlbumsClient
 import io.github.kaii_lb.lavender.immichintegration.clients.AssetsClient
 import io.github.kaii_lb.lavender.immichintegration.serialization.albums.AlbumUpdateDto
 import io.github.kaii_lb.lavender.immichintegration.serialization.assets.AssetFavouriteRequest
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -51,7 +53,10 @@ class CloudSyncManager @Inject constructor(
 
             val result = try {
                 runTask(task, items)
-            } catch (_: Throwable) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                Log.e(CloudSyncManager::class.qualifiedName, "Sync task ${task.id} failed: ${e.message}", e)
                 Result.Error(FileOperationError.Failed)
             }
 
@@ -81,10 +86,17 @@ class CloudSyncManager @Inject constructor(
         val album = albums.get().first().find { it.id == albumId } ?: return SyncOutcome.PermanentFailure
 
         ensureTracking()
-        val outcome = when (album) {
-            is AlbumType.Custom -> syncAllAlbums.executeOne(album)
-            is AlbumType.Folder -> syncAllAlbums.executeOne(album)
-            else -> Result.Success(Unit)
+        val outcome = try {
+            when (album) {
+                is AlbumType.Custom -> syncAllAlbums.executeOne(album)
+                is AlbumType.Folder -> syncAllAlbums.executeOne(album)
+                else -> Result.Success(Unit)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Throwable) {
+            Log.e(CloudSyncManager::class.qualifiedName, "Sync for album $albumId failed: ${e.message}", e)
+            Result.Error(FileOperationError.Failed)
         }
 
         progressManager.stopTracking()

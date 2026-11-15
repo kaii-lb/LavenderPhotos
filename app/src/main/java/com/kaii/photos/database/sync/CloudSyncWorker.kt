@@ -41,7 +41,7 @@ class CloudSyncWorker @AssistedInject constructor(
 
         fun immediateEnqueue(context: Context, albumId: String?): UUID {
             val request = OneTimeWorkRequest.Builder(CloudSyncWorker::class)
-                .setConstraints(Constraints(requiredNetworkType = NetworkType.UNMETERED, requiresBatteryNotLow = true, requiresStorageNotLow = true))
+                .setConstraints(Constraints(requiredNetworkType = NetworkType.CONNECTED))
                 .setInputData(Data.Builder().putString(ALBUM_ID, albumId).build())
                 .build()
 
