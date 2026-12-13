@@ -394,19 +394,60 @@ data class DrawableText(
 }
 
 @Immutable
-enum class CroppingAspectRatio(
-    var ratio: Float,
-    @param:StringRes val title: Int
-) {
-    FreeForm(0f, R.string.bottom_sheets_freeform),
-    ByImage(-1f, R.string.bottom_sheets_image_ratio),
-    Square(1f, R.string.bottom_sheets_square),
-    SixteenByNine(16f / 9f, R.string.bottom_sheets_sixteen_by_nine),
-    NineBySixteen(9f / 16f, R.string.bottom_sheets_nine_by_sixteen),
-    NineByTwentyOne(9f / 21f, R.string.bottom_sheets_nine_by_twentyone),
-    FiveByFour(5f / 4f, R.string.bottom_sheets_five_by_four),
-    FourByThree(4f / 3f, R.string.bottom_sheets_four_by_three),
-    ThreeByTwo(3f / 2f, R.string.bottom_sheets_three_by_two)
+@ConsistentCopyVisibility
+data class CroppingAspectRatio private constructor(
+    val preset: Preset,
+    val ratio: Float,
+    val width: Int? = null,
+    val height: Int? = null
+) : java.io.Serializable {
+    enum class Preset(@param:StringRes val title: Int) {
+        FreeForm(R.string.bottom_sheets_freeform),
+        ByImage(R.string.bottom_sheets_image_ratio),
+        Square(R.string.bottom_sheets_square),
+        SixteenByNine(R.string.bottom_sheets_sixteen_by_nine),
+        NineBySixteen(R.string.bottom_sheets_nine_by_sixteen),
+        NineByTwentyOne(R.string.bottom_sheets_nine_by_twentyone),
+        FiveByFour(R.string.bottom_sheets_five_by_four),
+        FourByThree(R.string.bottom_sheets_four_by_three),
+        ThreeByTwo(R.string.bottom_sheets_three_by_two),
+        Custom(R.string.bottom_sheets_custom)
+    }
+
+    @get:StringRes
+    val title get() = preset.title
+
+    fun resolve(sourceSize: IntSize): CroppingAspectRatio? {
+        if (preset != Preset.ByImage) return this
+        if (sourceSize.width <= 0 || sourceSize.height <= 0) return null
+        return copy(ratio = sourceSize.width.toFloat() / sourceSize.height)
+    }
+
+    companion object {
+        val FreeForm = CroppingAspectRatio(Preset.FreeForm, 0f)
+        val ByImage = CroppingAspectRatio(Preset.ByImage, -1f)
+        val Square = CroppingAspectRatio(Preset.Square, 1f)
+        val SixteenByNine = CroppingAspectRatio(Preset.SixteenByNine, 16f / 9f)
+        val NineBySixteen = CroppingAspectRatio(Preset.NineBySixteen, 9f / 16f)
+        val NineByTwentyOne = CroppingAspectRatio(Preset.NineByTwentyOne, 9f / 21f)
+        val FiveByFour = CroppingAspectRatio(Preset.FiveByFour, 5f / 4f)
+        val FourByThree = CroppingAspectRatio(Preset.FourByThree, 4f / 3f)
+        val ThreeByTwo = CroppingAspectRatio(Preset.ThreeByTwo, 3f / 2f)
+        val entries = listOf(
+            FreeForm, ByImage, Square, SixteenByNine, NineBySixteen,
+            NineByTwentyOne, FiveByFour, FourByThree, ThreeByTwo
+        )
+
+        fun custom(width: String, height: String, sourceSize: IntSize): CroppingAspectRatio? {
+            fun String.positiveInt() = takeIf { it.all(Char::isDigit) }?.toIntOrNull()?.takeIf { it > 0 }
+
+            val w = width.positiveInt() ?: return null
+            val h = height.positiveInt() ?: return null
+            // Check both one-pixel limits before rounding the quotient to Float.
+            if (w > sourceSize.width.toLong() * h || h > sourceSize.height.toLong() * w) return null
+            return CroppingAspectRatio(Preset.Custom, w.toFloat() / h, w, h)
+        }
+    }
 }
 
 @Immutable

@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.core.net.toUri
@@ -218,7 +219,7 @@ fun VideoEditorBottomBar(
 
                     VideoEditorTabs.entries.indexOf(VideoEditorTabs.Crop) -> {
                         SharedEditorCropContent(
-                            imageAspectRatio = basicData().aspectRatio,
+                            sourceSize = basicData().let { IntSize(it.width, it.height) },
                             croppingAspectRatio = videoEditingState.croppingAspectRatio,
                             rotation = videoEditingState.rotation,
                             setCroppingAspectRatio = videoEditingState::setCroppingAspectRatio,

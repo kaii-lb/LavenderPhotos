@@ -55,7 +55,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun ImageEditorBottomBar(
     modifications: SnapshotStateList<ImageModification>,
-    originalAspectRatio: Float,
     imageEditingState: ImageEditingState,
     drawingPaintState: DrawingPaintState,
     pagerState: PagerState,
@@ -135,7 +134,7 @@ fun ImageEditorBottomBar(
                 when (index) {
                     ImageEditorTabs.entries.indexOf(ImageEditorTabs.Crop) -> {
                         ImageEditorCropContent(
-                            imageAspectRatio = originalAspectRatio,
+                            sourceSize = imageEditingState.initialResolution,
                             croppingAspectRatio = imageEditingState.croppingAspectRatio,
                             rotation = imageEditingState.rotation,
                             resolutionScale = imageEditingState.resolutionScale,

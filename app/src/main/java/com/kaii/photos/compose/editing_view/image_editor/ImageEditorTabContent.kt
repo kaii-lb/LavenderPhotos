@@ -91,7 +91,7 @@ private fun ImageEditingAdjustmentItem(
 
 @Composable
 fun ImageEditorCropContent(
-    imageAspectRatio: Float,
+    sourceSize: IntSize,
     croppingAspectRatio: CroppingAspectRatio,
     rotation: Float,
     resolutionScale: Float,
@@ -143,7 +143,7 @@ fun ImageEditorCropContent(
     }
 
     SharedEditorCropContent(
-        imageAspectRatio = imageAspectRatio,
+        sourceSize = sourceSize,
         croppingAspectRatio = croppingAspectRatio,
         rotation = rotation,
         setCroppingAspectRatio = setCroppingAspectRatio,
