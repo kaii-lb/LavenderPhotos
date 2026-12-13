@@ -550,7 +550,7 @@ class ImageEditingState(
     initialRotation: Float,
     initialScale: Float,
     initialOffset: Offset,
-    var initialResolution: IntSize,
+    initialResolution: IntSize,
     initialModifications: List<ImageModification>
 ) : MediaEditingState {
     override var croppingAspectRatio by mutableStateOf(initialCroppingAspectRatio)
@@ -559,6 +559,7 @@ class ImageEditingState(
     var rotation by mutableFloatStateOf(initialRotation)
     var scale by mutableFloatStateOf(initialScale)
     var offset by mutableStateOf(initialOffset)
+    var initialResolution by mutableStateOf(initialResolution)
     var resolution by mutableStateOf(initialResolution)
     var resolutionScale by mutableFloatStateOf(1f)
         private set

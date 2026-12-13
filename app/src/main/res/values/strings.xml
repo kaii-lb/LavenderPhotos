@@ -519,6 +519,10 @@ As a precaution, a copy of your secured photos is now present in an export folde
     <string name="bottom_sheets_five_by_four">5:4</string>
     <string name="bottom_sheets_four_by_three">4:3</string>
     <string name="bottom_sheets_three_by_two">3:2</string>
+    <string name="bottom_sheets_custom">Custom</string>
+    <string name="bottom_sheets_custom_ratio">Custom ratio</string>
+    <string name="bottom_sheets_ratio_width">Width</string>
+    <string name="bottom_sheets_ratio_height">Height</string>
     <string name="bottom_sheets_ratio_selected">This cropping ratio is selected</string>
 
     <!-- Error Views -->

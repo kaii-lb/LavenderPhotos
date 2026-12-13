@@ -655,7 +655,7 @@ private fun ImageSelector(
 
 @Composable
 fun SharedEditorCropContent(
-    imageAspectRatio: Float,
+    sourceSize: IntSize,
     croppingAspectRatio: CroppingAspectRatio,
     rotation: Float,
     setCroppingAspectRatio: (CroppingAspectRatio) -> Unit,
@@ -682,7 +682,7 @@ fun SharedEditorCropContent(
         CroppingRatioBottomSheet(
             show = showSheet,
             ratio = croppingAspectRatio,
-            originalImageRatio = imageAspectRatio,
+            sourceSize = sourceSize,
             onSetCroppingRatio = setCroppingAspectRatio
         )
 

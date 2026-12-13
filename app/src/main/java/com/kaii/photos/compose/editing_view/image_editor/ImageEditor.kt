@@ -373,7 +373,6 @@ fun ImageEditor(
         bottomBar = {
             ImageEditorBottomBar(
                 modifications = modifications,
-                originalAspectRatio = originalImage.width.toFloat() / originalImage.height,
                 imageEditingState = imageEditingState,
                 drawingPaintState = drawingPaintState,
                 pagerState = pagerState,
