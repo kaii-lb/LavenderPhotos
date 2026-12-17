@@ -206,8 +206,10 @@ fun MainPages(
     Scaffold(
         topBar = {
             val groups by viewModel.groups.collectAsStateWithLifecycle()
+            val showAppName by viewModel.showAppName.collectAsStateWithLifecycle()
 
             MainAppTopBar(
+                showAppName = { showAppName },
                 alternate = { isSelecting },
                 selectionManager = viewModel.selectionManager,
                 immichInfo = { immichInfo },

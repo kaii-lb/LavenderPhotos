@@ -53,32 +53,35 @@ fun MainAppTopBar(
     groups: () -> List<AlbumGroup>,
     setShowTagDialog: (show: Boolean) -> Unit,
     addAlbum: (album: AlbumType) -> Unit,
-    addGroup: (name: String) -> Unit
+    addGroup: (name: String) -> Unit,
+    showAppName: () -> Boolean = { true }
 ) {
     DualFunctionTopAppBar(
         alternated = alternate(),
         title = {
-            val split = stringResource(id = R.string.app_name_full).split(" ")
+            if (showAppName()) {
+                val split = stringResource(id = R.string.app_name_full).split(" ")
 
-            Row(
-                modifier = Modifier
-                    .wrapContentHeight(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Start
-            ) {
-                Text(
-                    text = "${split.first()} ",
-                    fontWeight = FontWeight.Bold,
-                    fontSize = TextUnit(22f, TextUnitType.Sp)
-                )
+                Row(
+                    modifier = Modifier
+                        .wrapContentHeight(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Start
+                ) {
+                    Text(
+                        text = "${split.first()} ",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = TextUnit(22f, TextUnitType.Sp)
+                    )
 
-                Text(
-                    text =
-                        if (split.size >= 2) split[1]
-                        else "",
-                    fontWeight = FontWeight.Normal,
-                    fontSize = TextUnit(22f, TextUnitType.Sp)
-                )
+                    Text(
+                        text =
+                            if (split.size >= 2) split[1]
+                            else "",
+                        fontWeight = FontWeight.Normal,
+                        fontSize = TextUnit(22f, TextUnitType.Sp)
+                    )
+                }
             }
         },
         actions = {

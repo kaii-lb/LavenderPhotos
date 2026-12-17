@@ -625,9 +625,20 @@ private fun SinglePhotoViewCommon(
         initialValue = SheetValue.Hidden
     )
 
-    val draggableState = rememberDismissSinglePhotoState {
-        scrollState.privacyMode
+    val expandInfoDialog: () -> Unit = {
+        if (!showInfoDialog) {
+            showTagDialog = false
+            showInfoDialog = true
+            coroutineScope.launch {
+                delay(100.milliseconds)
+                sheetState.show()
+            }
+        }
     }
+    val draggableState = rememberDismissSinglePhotoState(
+        privacyMode = { scrollState.privacyMode },
+        onSwipeUp = expandInfoDialog
+    )
 
     val (firstFR, secondFR, thirdFR) = remember { FocusRequester.createRefs() }
 
@@ -642,14 +653,7 @@ private fun SinglePhotoViewCommon(
                 showTags = album !is AlbumType.SAFFolder,
                 showTagDialog = { showTagDialog },
                 topBarDetailsFormat = topBarDetailsFormat,
-                expandInfoDialog = {
-                    coroutineScope.launch {
-                        showTagDialog = false
-                        showInfoDialog = true
-                        delay(100.milliseconds)
-                        sheetState.show()
-                    }
-                },
+                expandInfoDialog = expandInfoDialog,
                 expandTagDialog = {
                     coroutineScope.launch {
                         showInfoDialog = false
@@ -786,6 +790,7 @@ private fun SinglePhotoViewCommon(
                         firstFR = firstFR,
                         secondFR = secondFR,
                         thirdFR = thirdFR,
+                        videoLock = { scrollState.videoLock },
                         isVideo = { mediaItem.type == MediaType.Video }
                     )
             )

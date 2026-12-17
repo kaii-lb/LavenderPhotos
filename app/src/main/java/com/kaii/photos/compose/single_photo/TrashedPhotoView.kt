@@ -223,9 +223,19 @@ private fun SingleTrashedPhotoViewImpl(
     val appBarsVisible = remember { mutableStateOf(true) }
     var showInfoDialog by remember { mutableStateOf(false) }
     val sheetState = rememberBottomSheetState(initialValue = SheetValue.Hidden)
-    val draggableState = rememberDismissSinglePhotoState {
-        scrollState.privacyMode
+    val expandInfoDialog: () -> Unit = {
+        if (!showInfoDialog) {
+            showInfoDialog = true
+            coroutineScope.launch {
+                delay(100.milliseconds)
+                sheetState.show()
+            }
+        }
     }
+    val draggableState = rememberDismissSinglePhotoState(
+        privacyMode = { scrollState.privacyMode },
+        onSwipeUp = expandInfoDialog
+    )
 
     val (firstFR, secondFR, thirdFR) = remember { FocusRequester.createRefs() }
     Scaffold(
@@ -238,13 +248,7 @@ private fun SingleTrashedPhotoViewImpl(
                 isOpenWithDefaultView = false,
                 topBarDetailsFormat = topBarDetailsFormat,
                 showTags = false,
-                expandInfoDialog = {
-                    coroutineScope.launch {
-                        showInfoDialog = true
-                        delay(100.milliseconds)
-                        sheetState.show()
-                    }
-                },
+                expandInfoDialog = expandInfoDialog,
                 modifier = Modifier
                     .singlePhotoTopBarProperties(
                         draggableState = draggableState,
@@ -343,6 +347,7 @@ private fun SingleTrashedPhotoViewImpl(
                     firstFR = firstFR,
                     secondFR = secondFR,
                     thirdFR = thirdFR,
+                    videoLock = { scrollState.videoLock },
                     isVideo = { mediaItem.type == MediaType.Video }
                 )
         )

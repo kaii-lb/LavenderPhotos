@@ -17,7 +17,8 @@ fun Modifier.singlePhotoProperties(
     firstFR: FocusRequester,
     secondFR: FocusRequester,
     thirdFR: FocusRequester,
-    isVideo: () -> Boolean
+    isVideo: () -> Boolean,
+    videoLock: () -> Boolean = { false }
 ) = this then Modifier
     .focusable()
     .focusRequester(secondFR)
@@ -33,6 +34,7 @@ fun Modifier.singlePhotoProperties(
     )
     .anchoredDraggable(
         state = draggableState.state,
+        enabled = !videoLock(),
         orientation = Orientation.Vertical,
         flingBehavior = draggableState.flingBehavior
     )
