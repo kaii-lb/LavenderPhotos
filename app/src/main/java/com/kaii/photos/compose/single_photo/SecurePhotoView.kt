@@ -225,9 +225,15 @@ fun SecurePhotoView(
     val scrollState = retainSinglePhotoScrollState(isOpenWithView = false)
     var showInfoDialog by remember { mutableStateOf(false) }
 
-    val draggableState = rememberDismissSinglePhotoState {
-        scrollState.privacyMode
+    val expandInfoDialog: () -> Unit = {
+        if (!showInfoDialog) {
+            showInfoDialog = true
+        }
     }
+    val draggableState = rememberDismissSinglePhotoState(
+        privacyMode = { scrollState.privacyMode },
+        onSwipeUp = expandInfoDialog
+    )
 
     val (firstFR, secondFR, thirdFR) = remember { FocusRequester.createRefs() }
     Scaffold(
@@ -242,9 +248,7 @@ fun SecurePhotoView(
                 privacyMode = { scrollState.privacyMode },
                 topBarDetailsFormat = topBarDetailsFormat,
                 showTags = false,
-                expandInfoDialog = {
-                    showInfoDialog = true
-                },
+                expandInfoDialog = expandInfoDialog,
                 modifier = Modifier
                     .singlePhotoTopBarProperties(
                         draggableState = draggableState,
@@ -301,6 +305,7 @@ fun SecurePhotoView(
                     firstFR = firstFR,
                     secondFR = secondFR,
                     thirdFR = thirdFR,
+                    videoLock = { scrollState.videoLock },
                     isVideo = { currentMediaItem.item.type == MediaType.Video }
                 )
         )

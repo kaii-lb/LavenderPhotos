@@ -79,6 +79,12 @@ class MainGridViewModel @Inject constructor(
         initialValue = false
     )
 
+    val showAppName = settings.lookAndFeel.getShowAppName().stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(stopTimeoutMillis = 5000),
+        initialValue = true
+    )
+
     val albumColumnSize = settings.lookAndFeel.getAlbumColumnSize().stateIn(
         scope = viewModelScope,
         started = SharingStarted.Eagerly,

@@ -12,6 +12,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -59,6 +60,8 @@ fun <T> rememberDismissDragState(
         )
     }
 
+    LaunchedEffect(anchors) { state.updateAnchors(anchors) }
+
     val flingBehaviour = AnchoredDraggableDefaults.flingBehavior(
         state = state,
         positionalThreshold = { total: Float ->
@@ -68,7 +71,7 @@ fun <T> rememberDismissDragState(
     )
 
     val screenHeightPx = LocalWindowInfo.current.containerSize.height.toFloat()
-    return remember {
+    return remember(screenHeightPx, flingBehaviour) {
         DismissDragState(
             state = state,
             flingBehavior = flingBehaviour,
@@ -77,16 +80,27 @@ fun <T> rememberDismissDragState(
     }
 }
 
+internal const val INFO_ANCHOR_FRACTION = 0.35f
+
+internal fun buildSinglePhotoAnchors(
+    screenHeightPx: Float,
+    privacyMode: Boolean
+): DraggableAnchors<DismissAnchors> = DraggableAnchors {
+    DismissAnchors.Info at -screenHeightPx * INFO_ANCHOR_FRACTION
+    DismissAnchors.Resting at 0f
+    if (!privacyMode) DismissAnchors.Dismissed at screenHeightPx
+}
+
 @Composable
 fun rememberDismissSinglePhotoState(
-    privacyMode: () -> Boolean
+    privacyMode: () -> Boolean,
+    onSwipeUp: () -> Unit = {}
 ): DismissDragState<DismissAnchors> {
+    val currentOnSwipeUp by rememberUpdatedState(onSwipeUp)
     val screenHeightPx = LocalWindowInfo.current.containerSize.height.toFloat()
-    val anchors = remember(screenHeightPx) {
-        DraggableAnchors {
-            DismissAnchors.Resting at 0f
-            DismissAnchors.Dismissed at screenHeightPx
-        }
+    val privateMode = privacyMode()
+    val anchors = remember(screenHeightPx, privateMode) {
+        buildSinglePhotoAnchors(screenHeightPx, privateMode)
     }
 
     val draggableState = rememberDismissDragState(
@@ -97,14 +111,24 @@ fun rememberDismissSinglePhotoState(
     val navController = LocalNavController.current
     val vibratorManager = rememberVibratorManager()
     LaunchedEffect(draggableState.state.settledValue) {
-        if (draggableState.state.settledValue == DismissAnchors.Dismissed && draggableState.enabled) {
-            vibratorManager.vibrateShort()
-            navController.popBackStack()
+        when (draggableState.state.settledValue) {
+            DismissAnchors.Info -> {
+                vibratorManager.vibrateShort()
+                currentOnSwipeUp()
+                draggableState.snapto(DismissAnchors.Resting)
+            }
+
+            DismissAnchors.Dismissed -> if (!privateMode && draggableState.enabled) {
+                vibratorManager.vibrateShort()
+                navController.popBackStack()
+            }
+
+            DismissAnchors.Resting -> Unit
         }
     }
 
-    LaunchedEffect(privacyMode()) {
-        draggableState.enabled = !privacyMode()
+    LaunchedEffect(draggableState, privateMode) {
+        draggableState.enabled = !privateMode
         draggableState.snapto(DismissAnchors.Resting)
     }
 

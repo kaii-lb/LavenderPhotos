@@ -85,6 +85,7 @@ fun LookAndFeelSettingsPage(modifier: Modifier = Modifier) {
     val topBarDetailsFormat by settings.getTopBarDetailsFormat().collectAsStateWithLifecycle(initialValue = TopBarDetailsFormat.FileName)
     val useBlackBackground by settings.getUseBlackBackgroundForViews().collectAsStateWithLifecycle(initialValue = false)
     val blurViews by settings.getBlurViews().collectAsStateWithLifecycle(initialValue = false)
+    val showAppName by settings.getShowAppName().collectAsStateWithLifecycle(initialValue = true)
     val vibrateOnMediaClick by settings.getVibrateOnMediaClick().collectAsStateWithLifecycle(initialValue = false)
 
     LookAndFeelSettingsPageImpl(
@@ -104,6 +105,7 @@ fun LookAndFeelSettingsPage(modifier: Modifier = Modifier) {
         topBarDetailsFormat = { topBarDetailsFormat },
         useBlackBackground = { useBlackBackground },
         blurViews = { blurViews },
+        showAppName = { showAppName },
         vibrateOnMediaClick = { vibrateOnMediaClick },
         modifier = modifier,
         setDisplayDateFormat = settings::setDisplayDateFormat,
@@ -114,6 +116,7 @@ fun LookAndFeelSettingsPage(modifier: Modifier = Modifier) {
         setTopBarDetailsFormat = settings::setTopBarDetailsFormat,
         setUseBlackBackground = settings::setUseBlackBackgroundForViews,
         setBlurViews = settings::setBlurViews,
+        setShowAppName = settings::setShowAppName,
         setVibrateOnMediaClick = settings::setVibrateOnMediaClick
     )
 }
@@ -142,6 +145,7 @@ private fun LookAndFeelSettingsPagePreview() {
         topBarDetailsFormat = { TopBarDetailsFormat.FileName },
         useBlackBackground = { false },
         blurViews = { false },
+        showAppName = { true },
         vibrateOnMediaClick = { true },
         modifier = Modifier,
         setDisplayDateFormat = {},
@@ -152,6 +156,7 @@ private fun LookAndFeelSettingsPagePreview() {
         setTopBarDetailsFormat = {},
         setUseBlackBackground = {},
         setBlurViews = {},
+        setShowAppName = {},
         setVibrateOnMediaClick = {}
     )
 }
@@ -169,6 +174,7 @@ private fun LookAndFeelSettingsPageImpl(
     topBarDetailsFormat: () -> TopBarDetailsFormat,
     useBlackBackground: () -> Boolean,
     blurViews: () -> Boolean,
+    showAppName: () -> Boolean,
     vibrateOnMediaClick: () -> Boolean,
     modifier: Modifier,
     setDisplayDateFormat: (value: DisplayDateFormat) -> Unit,
@@ -179,6 +185,7 @@ private fun LookAndFeelSettingsPageImpl(
     setTopBarDetailsFormat: (value: TopBarDetailsFormat) -> Unit,
     setUseBlackBackground: (value: Boolean) -> Unit,
     setBlurViews: (value: Boolean) -> Unit,
+    setShowAppName: (value: Boolean) -> Unit,
     setVibrateOnMediaClick: (value: Boolean) -> Unit
 ) {
     Scaffold(
@@ -242,6 +249,18 @@ private fun LookAndFeelSettingsPageImpl(
 
             item {
                 PreferencesSeparatorText(stringResource(id = R.string.look_and_feel_styling_separator))
+            }
+
+            item {
+                PreferencesSwitchRow(
+                    title = stringResource(id = R.string.look_and_feel_show_app_name),
+                    summary = stringResource(id = R.string.look_and_feel_show_app_name_desc),
+                    position = RowPosition.Single,
+                    iconResID = R.drawable.visibility,
+                    showBackground = false,
+                    checked = showAppName(),
+                    onSwitchClick = setShowAppName
+                )
             }
 
             item {
